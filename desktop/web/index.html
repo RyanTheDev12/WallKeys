@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WallKeys – Layout Editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23101014'/><rect x='4' y='6' width='5' height='5' rx='1.2' fill='%234cc9f0'/><rect x='10' y='6' width='4' height='5' rx='1.2' fill='%23f72585'/><rect x='15' y='6' width='5' height='5' rx='1.2' fill='%237209b7'/><rect x='4' y='13' width='5' height='5' rx='1.2' fill='%234361ee'/><rect x='10' y='13' width='4' height='5' rx='1.2' fill='%233a0ca3'/><rect x='15' y='13' width='5' height='5' rx='1.2' fill='%234cc9f0'/></svg>">
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo"></span>WallKeys</div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="layout" class="active">Layout</button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="activity">Activity</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="conn" id="conn" title="Enter this on each tablet (⚙ in the top-right corner)"></div>
+  <div class="tb-actions">
+    <button class="ghost icon" id="undoBtn" title="Undo (Ctrl+Z)">↶</button>
+    <button class="ghost icon" id="redoBtn" title="Redo (Ctrl+Y)">↷</button>
+    <div class="menu-wrap">
+      <button class="ghost" id="moreBtn">More ▾</button>
+      <div class="menu" id="moreMenu" hidden>
+        <button data-cmd="import">Import layout (.json)…</button>
+        <button data-cmd="export">Export layout…</button>
+        <hr>
+        <button data-cmd="folder">Open config folder</button>
+      </div>
+    </div>
+    <button class="primary" id="saveBtn" disabled>Saved</button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section id="tab-layout" class="tab-panel layout">
+    <aside class="pages panel" id="pagesPanel"></aside>
+    <div class="stage" id="stage"></div>
+    <aside class="inspector panel" id="inspector"></aside>
+  </section>
+  <section id="tab-settings" class="tab-panel settings" hidden></section>
+  <section id="tab-activity" class="tab-panel activity" hidden></section>
+</main>
+
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<input type="file" id="iconFile" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+<div id="toasts" class="toasts"></div>
+<div id="popover" class="popover" hidden></div>
+<div id="pairModal" class="modal-back" hidden></div>
+<script src="editor.js"></script>
+</body>
+</html>

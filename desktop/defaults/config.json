@@ -1,0 +1,350 @@
+{
+  "agent": {
+    "port": 8765,
+    "bind": "0.0.0.0",
+    "token": "",
+    "allow_shell": false
+  },
+  "grid": {
+    "columns": 5,
+    "rows": 3
+  },
+  "theme": {
+    "background": "#101014",
+    "button": "#2b2d42",
+    "on": "#f9c74f"
+  },
+  "state_poll_seconds": 3,
+  "homeassistant": {
+    "url": "",
+    "token": ""
+  },
+  "obs": {
+    "host": "",
+    "port": 4455,
+    "password": ""
+  },
+  "pages": [
+    {
+      "id": "main",
+      "name": "Main",
+      "buttons": [
+        {
+          "label": "Mic mute",
+          "icon": "🎙️",
+          "color": "#9d0208",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "ctrl+shift+m"
+          }
+        },
+        {
+          "label": "Play / Pause",
+          "icon": "⏯️",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "media_play_pause"
+          }
+        },
+        {
+          "label": "Prev",
+          "icon": "⏮️",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "media_prev"
+          }
+        },
+        {
+          "label": "Next",
+          "icon": "⏭️",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "media_next"
+          }
+        },
+        {
+          "label": "Lock PC",
+          "icon": "🔒",
+          "color": "#3a0ca3",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "win+l"
+          }
+        },
+        {
+          "label": "Vol −",
+          "icon": "🔉",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "volume_down"
+          }
+        },
+        {
+          "label": "Vol +",
+          "icon": "🔊",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "volume_up"
+          }
+        },
+        {
+          "label": "Mute",
+          "icon": "🔇",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "volume_mute"
+          }
+        },
+        {
+          "label": "Calculator",
+          "icon": "🧮",
+          "color": "#1d3557",
+          "action": {
+            "type": "pc",
+            "action": "launch",
+            "path": "calc.exe"
+          }
+        },
+        {
+          "label": "Task Mgr",
+          "icon": "📊",
+          "color": "#1d3557",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "ctrl+shift+esc"
+          }
+        },
+        {
+          "label": "Snip",
+          "icon": "✂️",
+          "action": {
+            "type": "pc",
+            "action": "hotkey",
+            "keys": "win+shift+s"
+          }
+        },
+        {
+          "label": "Email sig",
+          "icon": "✍️",
+          "action": {
+            "type": "pc",
+            "action": "text",
+            "text": "Thanks,\nIT Support"
+          }
+        },
+        {},
+        {
+          "label": "OBS",
+          "icon": "🎬",
+          "color": "#7209b7",
+          "action": {
+            "type": "page",
+            "page": "obs"
+          }
+        },
+        {
+          "label": "Home",
+          "icon": "🏠",
+          "color": "#2a9d8f",
+          "action": {
+            "type": "page",
+            "page": "home"
+          }
+        }
+      ]
+    },
+    {
+      "id": "obs",
+      "name": "OBS",
+      "buttons": [
+        {
+          "label": "Starting",
+          "icon": "⏳",
+          "color": "#3a0ca3",
+          "action": {
+            "type": "obs",
+            "request": "SetCurrentProgramScene",
+            "data": {
+              "sceneName": "Starting Soon"
+            }
+          }
+        },
+        {
+          "label": "Live",
+          "icon": "🎥",
+          "color": "#3a0ca3",
+          "action": {
+            "type": "obs",
+            "request": "SetCurrentProgramScene",
+            "data": {
+              "sceneName": "Main"
+            }
+          }
+        },
+        {
+          "label": "BRB",
+          "icon": "☕",
+          "color": "#3a0ca3",
+          "action": {
+            "type": "obs",
+            "request": "SetCurrentProgramScene",
+            "data": {
+              "sceneName": "BRB"
+            }
+          }
+        },
+        {
+          "label": "Mute mic",
+          "icon": "🎙️",
+          "color": "#9d0208",
+          "action": {
+            "type": "obs",
+            "request": "ToggleInputMute",
+            "data": {
+              "inputName": "Mic/Aux"
+            }
+          }
+        },
+        {
+          "label": "Back",
+          "icon": "↩️",
+          "action": {
+            "type": "page",
+            "page": "back"
+          }
+        },
+        {
+          "label": "Record",
+          "icon": "⏺️",
+          "color": "#d00000",
+          "action": {
+            "type": "obs",
+            "request": "ToggleRecord"
+          }
+        },
+        {
+          "label": "Stream",
+          "icon": "📡",
+          "color": "#d00000",
+          "action": {
+            "type": "obs",
+            "request": "ToggleStream"
+          }
+        },
+        {
+          "label": "Replay save",
+          "icon": "💾",
+          "action": {
+            "type": "obs",
+            "request": "SaveReplayBuffer"
+          }
+        },
+        {
+          "label": "Go live (3s)",
+          "icon": "🚀",
+          "color": "#f77f00",
+          "action": {
+            "type": "multi",
+            "steps": [
+              {
+                "type": "obs",
+                "request": "SetCurrentProgramScene",
+                "data": {
+                  "sceneName": "Starting Soon"
+                }
+              },
+              {
+                "type": "obs",
+                "request": "StartStream"
+              },
+              {
+                "type": "delay",
+                "ms": 3000
+              },
+              {
+                "type": "obs",
+                "request": "SetCurrentProgramScene",
+                "data": {
+                  "sceneName": "Main"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "home",
+      "name": "Home",
+      "buttons": [
+        {
+          "label": "Office light",
+          "icon": "💡",
+          "state_entity": "light.office",
+          "show_state": true,
+          "action": {
+            "type": "ha",
+            "service": "light.toggle",
+            "data": {
+              "entity_id": "light.office"
+            }
+          }
+        },
+        {
+          "label": "Desk lamp",
+          "icon": "🛋️",
+          "state_entity": "switch.desk_lamp",
+          "show_state": true,
+          "action": {
+            "type": "ha",
+            "service": "switch.toggle",
+            "data": {
+              "entity_id": "switch.desk_lamp"
+            }
+          }
+        },
+        {
+          "label": "Movie time",
+          "icon": "🍿",
+          "color": "#7b2cbf",
+          "action": {
+            "type": "ha",
+            "service": "scene.turn_on",
+            "data": {
+              "entity_id": "scene.movie_time"
+            }
+          }
+        },
+        {
+          "label": "All off",
+          "icon": "🌙",
+          "color": "#14213d",
+          "action": {
+            "type": "ha",
+            "service": "script.turn_on",
+            "data": {
+              "entity_id": "script.all_off"
+            }
+          }
+        },
+        {
+          "label": "Back",
+          "icon": "↩️",
+          "action": {
+            "type": "page",
+            "page": "back"
+          }
+        }
+      ]
+    }
+  ]
+}
