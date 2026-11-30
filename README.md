@@ -8,20 +8,40 @@ WallKeys was built to give discontinued Meta Portal smart displays a second life
 
 ## Features
 
-- **Visual layout editor.** A live preview of the tablet screen with pages, drag and drop, copy and paste, and undo. Buttons can use emoji or your own images.
-- **PC actions.**
-  - Keyboard shortcuts: record them by pressing the keys, including media keys and F13–F24.
-  - Type text, open apps, files or URLs (with a native Browse dialog), or run commands (off by default).
-- **Home Assistant.** Call any service. Entities and services are listed straight from your HA, and buttons can light up while an entity is on.
-- **OBS Studio (WebSocket v5).** Switch scenes, mute inputs, record, stream, save the replay buffer, toggle the virtual camera, or send any custom request. Scene and input names are loaded from OBS.
-- **Macros.** Chain steps across PC, Home Assistant and OBS, with waits in between.
-- **Multiple PCs.** Link a streaming PC (or several), and choose per button which PC runs it.
-- **Tap-to-pair.** The tablet finds PCs on your network. Click **Allow** on the PC and you're connected, with no token to type.
-- **Live updates.** Saving in the editor updates every tablet within a few seconds.
-- **Offline-tolerant.** Tablets cache the layout, and Home Assistant and OBS buttons keep working even when the PC is off.
-- **Light on dependencies.**
-  - The PC app is a single `WallKeys.exe` with no installer, no runtime and no admin rights. It's built with the Go standard library only.
-  - The tablet app's only third-party library is OkHttp.
+| Feature | What it does | Status |
+|---|---|---|
+| **Visual layout editor** | Live preview of the tablet screen, with pages, drag and drop, copy and paste, undo and redo | ✅ Available |
+| **Custom buttons** | Labels, emoji or your own images, and button and text colours | ✅ Available |
+| **Keyboard shortcuts** | Record them by pressing the keys. Supports media and volume keys and F13–F24 | ✅ Available |
+| **PC actions** | Type text, open apps, files or URLs (with a native Browse dialog), and run commands (off by default) | ✅ Available |
+| **Home Assistant** | Call any service. Entities and services are listed straight from your HA | ✅ Available |
+| **State lights** | Buttons light up while a Home Assistant entity is on, and can show its state | ✅ Available |
+| **OBS Studio** | Switch scenes, mute inputs, record, stream, save the replay buffer, toggle the virtual camera, or send any WebSocket v5 request | ✅ Available |
+| **Macros** | Chain steps across PC, Home Assistant and OBS, with waits in between | ✅ Available |
+| **Multiple PCs** | Link a streaming PC (or several), and choose per button which PC runs it | ✅ Available |
+| **Tap-to-pair** | The tablet finds PCs on your network. Click **Allow** on the PC and you're connected, with no token to type | ✅ Available |
+| **Live updates** | Saving in the editor updates every tablet within a few seconds | ✅ Available |
+| **Offline-tolerant** | Tablets cache the layout, and Home Assistant and OBS buttons keep working when the PC is off | ✅ Available |
+| **Kiosk mode** | Run WallKeys as the tablet's home screen | ✅ Available |
+| **Activity log** | A live view of button presses arriving at the PC | ✅ Available |
+| **Single-file PC app** | One `WallKeys.exe` with no installer, no runtime and no admin rights. It uses the Go standard library only | ✅ Available |
+
+### Coming soon
+
+| Feature | What it will do | Status |
+|---|---|---|
+| **Pre-built releases** | Automated GitHub builds of `WallKeys.exe` and `WallKeys.apk` for every tagged version | 🛠️ Planned |
+| **Live OBS status** | Buttons show whether recording or streaming is on, the current scene, and the mute state | 🛠️ Planned |
+| **Sliders and dials** | Controls for volume, light brightness and OBS audio levels | 🛠️ Planned |
+| **Info tiles** | Show Home Assistant sensors, a clock, or PC stats (CPU/GPU) on the grid | 🛠️ Planned |
+| **Per-tablet layouts** | Give each tablet its own start page or a completely different layout | 🛠️ Planned |
+| **Long-press and double-tap** | A second action on the same button | 🛠️ Planned |
+| **Folders** | Nested button groups that open in place, as on a Stream Deck | 🛠️ Planned |
+| **App-aware profiles** | Switch pages automatically based on the active window on the PC | 💡 Idea |
+| **macOS and Linux PC app** | The same tray app and editor on other desktop platforms | 💡 Idea |
+| **Plugins** | Community actions, e.g. Discord, Spotify, Streamer.bot | 💡 Idea |
+
+Have an idea? [Open an issue](../../issues).
 
 ```
  Tablet (WallKeys app) ──HTTP :8765──▶  WallKeys.exe on each PC   (keys, typing, apps, URLs, commands;
