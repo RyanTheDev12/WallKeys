@@ -22,23 +22,30 @@ WallKeys was built to give discontinued Meta Portal smart displays a second life
 | **Tap-to-pair** | The tablet finds PCs on your network. Click **Allow** on the PC and you're connected, with no token to type | ✅ Available |
 | **Live updates** | Saving in the editor updates every tablet within a few seconds | ✅ Available |
 | **Offline-tolerant** | Tablets cache the layout, and Home Assistant and OBS buttons keep working when the PC is off | ✅ Available |
-| **Kiosk mode** | Run WallKeys as the tablet's home screen | ✅ Available |
+| **Kiosk mode** | Run WallKeys as the tablet's home screen | 🟨 Available / Not fully working on all devices |
 | **Activity log** | A live view of button presses arriving at the PC | ✅ Available |
 | **Single-file PC app** | One `WallKeys.exe` with no installer, no runtime and no admin rights. It uses the Go standard library only | ✅ Available |
+| **Live tiles** | CPU, RAM, GPU (NVIDIA), GPU temperature, disk, uptime, clock, date and weather keys that update on the tablet | ✅ Available |
+| **Color themes** | 12 one-click themes (Midnight, OLED, Nord, Dracula, Synthwave, Light…) with raised 3D or flat keys | ✅ Available |
+| **Power keys** | Shut down, restart, sleep, hibernate, lock, sign out and screens off. Risky keys need a second tap to confirm. | ✅ Available |
+| **Sleep with PC** | The tablet screen goes dark when the PC shuts down or sleeps, and wakes when WallKeys starts again | ✅ Available |
+| **Wake-on-LAN** | A "Turn on PC" button on the dark tablet screen | ✅ Available |
 
 ### Coming soon
 
 | Feature | What it will do | Status |
 |---|---|---|
-| **Pre-built releases** | Automated GitHub builds of `WallKeys.exe` and `WallKeys.apk` for every tagged version | 🛠️ Planned |
+| **USB Wired Support** | Connect your tablet to your computer via USB to allow control instead of a WiFi connection | 🛠️ Planned |
 | **Live OBS status** | Buttons show whether recording or streaming is on, the current scene, and the mute state | 🛠️ Planned |
 | **Sliders and dials** | Controls for volume, light brightness and OBS audio levels | 🛠️ Planned |
+| **Now-playing tile** | Track title and artwork for whatever is playing on the PC | 🛠️ Planned |
+| **Home Assistant sensor tiles** | Show any HA sensor (temperature, power use, door state) as a live tile | 🛠️ Planned |
 | **Info tiles** | Show Home Assistant sensors, a clock, or PC stats (CPU/GPU) on the grid | 🛠️ Planned |
 | **Per-tablet layouts** | Give each tablet its own start page or a completely different layout | 🛠️ Planned |
 | **Long-press and double-tap** | A second action on the same button | 🛠️ Planned |
 | **Folders** | Nested button groups that open in place, as on a Stream Deck | 🛠️ Planned |
+| **macOS and Linux PC Support** | The same companion app and editor on other desktop platforms | 💡 Idea |
 | **App-aware profiles** | Switch pages automatically based on the active window on the PC | 💡 Idea |
-| **macOS and Linux PC app** | The same tray app and editor on other desktop platforms | 💡 Idea |
 | **Plugins** | Community actions, e.g. Discord, Spotify, Streamer.bot | 💡 Idea |
 
 Have an idea? [Open an issue](../../issues).
@@ -60,7 +67,7 @@ Have an idea? [Open an issue](../../issues).
 
 ### 2. On the tablet
 
-1. Install `WallKeys.apk`. On a Meta Portal or other locked-down device, enable ADB and run `adb install -r WallKeys.apk`.
+1. Download `WallKeys.apk` directly to your PC or Tablet. To install from a PC, simply run the file `install-apk.bat` **(Needs to be connected via ADB to install from a PC.)**.
 2. Open WallKeys. It lists the PCs running WallKeys on your network. Tap yours.
 3. Check that the 4-digit code on the tablet matches the prompt on the PC, then click **Allow**. That's it.
 
