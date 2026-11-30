@@ -119,6 +119,7 @@ func main() {
 	}
 
 	migrateLegacy()
+	startStatsSampler()
 	app, created, err := newApp(configPath())
 	if err != nil {
 		fatal("Couldn't load the layout file:\n" + err.Error())

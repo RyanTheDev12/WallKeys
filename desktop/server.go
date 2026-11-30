@@ -23,7 +23,8 @@ func (a *App) routes() http.Handler {
 	// ---- Tablet API (token auth, LAN) — same contract as the original Python agent
 	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) {
 		host, _ := os.Hostname()
-		writeJSON(w, 200, map[string]any{"ok": true, "app": "WallKeys", "build": buildVersion, "name": host, "pairing": true})
+		writeJSON(w, 200, map[string]any{"ok": true, "app": "WallKeys", "build": buildVersion, "name": host, "pairing": true,
+			"macs": macAddresses()})
 	})
 	mux.HandleFunc("GET /config", a.portal(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
@@ -32,6 +33,9 @@ func (a *App) routes() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(b)
+	}))
+	mux.HandleFunc("GET /stats", a.portal(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, systemStats())
 	}))
 	mux.HandleFunc("GET /version", a.portal(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
@@ -411,6 +415,25 @@ func (a *App) apiOBSLists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"scenes": scenes, "inputs": inputs})
+}
+
+// macAddresses lists MACs of interfaces that have a LAN IPv4 address (for Wake-on-LAN).
+func macAddresses() []string {
+	var out []string
+	ifaces, _ := net.Interfaces()
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || len(ifc.HardwareAddr) != 6 {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, ad := range addrs {
+			if ipn, ok := ad.(*net.IPNet); ok && ipn.IP.To4() != nil && !ipn.IP.IsLinkLocalUnicast() {
+				out = append(out, ifc.HardwareAddr.String())
+				break
+			}
+		}
+	}
+	return out
 }
 
 func lanAddresses() []string {

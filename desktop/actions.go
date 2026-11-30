@@ -75,6 +75,17 @@ func runPC(a map[string]any, allowShell bool) error {
 			return badRequest("url: no url")
 		}
 		return openURL(u)
+	case "power":
+		op := str(a["op"])
+		if op == "" {
+			return badRequest("power: no op")
+		}
+		if op == "lock" || op == "monitor_off" {
+			return powerAction(op)
+		}
+		// Reply to the tablet first, then power off / sleep.
+		go func() { time.Sleep(700 * time.Millisecond); logf("power: %s", op); _ = powerAction(op) }()
+		return nil
 	case "shell":
 		if !allowShell {
 			return errShellDisabled
@@ -124,6 +135,8 @@ func describeAction(a map[string]any) string {
 		return "open " + str(a["url"])
 	case "shell":
 		return "shell " + str(a["command"])
+	case "power":
+		return "power " + str(a["op"])
 	default:
 		return k
 	}

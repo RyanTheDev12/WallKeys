@@ -7,7 +7,7 @@ const S = {
   undo: [], redo: [], typing: false, clip: null, icons: [],
   ha: { entities: [], services: [], loaded: false, error: '' },
   obs: { scenes: [], inputs: [], loaded: false, error: '' },
-  tab: 'layout', drag: null,
+  tab: 'layout', drag: null, dragPreset: null, libCat: 'All', libQuery: '',
 };
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -27,6 +27,7 @@ const KINDS = [
   ['launch', 'PC · Open app / file'],
   ['url', 'PC · Open website'],
   ['shell', 'PC · Run command'],
+  ['power', 'PC · Power (shut down, sleep, lock…)'],
   ['ha', 'Home Assistant'],
   ['obs', 'OBS Studio'],
   ['page', 'Go to page'],
@@ -393,13 +394,9 @@ function renderPages() {
 
   const p = page();
   const g = gridOf(p);
-  fill($('#pagesPanel'), 
-    h('h3', null, 'Pages'),
-    list,
-    h('div', { class: 'row', style: { marginTop: '10px' } },
-      h('button', { class: 'small grow', onclick: addPage }, '+ Add page'),
-      h('button', { class: 'small', title: 'Duplicate page', onclick: duplicatePage }, '⧉')),
-    h('h3', null, 'This page'),
+  const det = h('details', { class: 'page-settings', open: S.pageSettingsOpen ? true : undefined,
+    ontoggle: e => { S.pageSettingsOpen = e.target.open; } },
+    h('summary', null, 'Page settings'),
     h('div', { class: 'field' }, h('label', null, 'Name'),
       h('input', { type: 'text', value: p.name || '', oninput: e => typed(() => { p.name = e.target.value; }, 'grid'), onchange: () => renderPages() })),
     h('div', { class: 'field' }, h('label', null, 'Page ID (used by “Go to page” buttons)'),
@@ -415,8 +412,81 @@ function renderPages() {
     h('div', { class: 'row', style: { flexWrap: 'wrap' } },
       h('button', { class: 'small', disabled: S.pageIdx === 0, onclick: () => movePage(-1) }, '↑ Move up'),
       h('button', { class: 'small', disabled: S.pageIdx === pages().length - 1, onclick: () => movePage(1) }, '↓ Move down'),
-      h('button', { class: 'small danger', disabled: pages().length === 1, onclick: deletePage }, 'Delete')),
-  );
+      h('button', { class: 'small danger', disabled: pages().length === 1, onclick: deletePage }, 'Delete')));
+  fill($('#pagesPanel'),
+    h('h3', null, 'Pages'),
+    list,
+    h('div', { class: 'row', style: { marginTop: '10px' } },
+      h('button', { class: 'small grow', onclick: addPage }, '+ Add page'),
+      h('button', { class: 'small', title: 'Duplicate page', onclick: duplicatePage }, '⧉')),
+    det,
+    libraryPanel());
+}
+
+// ------------------------------------------------------------------ key library
+function libraryPanel() {
+  const q = S.libQuery.trim().toLowerCase();
+  const items = PRESETS.filter(p => (S.libCat === 'All' || p.cat === S.libCat) &&
+    (!q || (p.label + ' ' + p.cat + ' ' + (p.tile || '')).toLowerCase().includes(q)));
+  const groups = [];
+  for (const p of items) {
+    let g = groups.find(x => x.cat === p.cat);
+    if (!g) groups.push(g = { cat: p.cat, items: [] });
+    g.items.push(p);
+  }
+  const search = h('input', { type: 'text', placeholder: 'Search keys', value: S.libQuery,
+    oninput: e => { S.libQuery = e.target.value; const pos = e.target.selectionStart; renderPages(); const n = $('#libSearch'); n.focus(); n.setSelectionRange(pos, pos); } });
+  search.id = 'libSearch';
+  return h('div', { class: 'library' },
+    h('div', { class: 'lib-head' }, h('h3', null, 'Key library'), h('span', { class: 'help', style: { margin: 0 } }, 'Drag or click')),
+    search,
+    h('div', { class: 'lib-cats' }, PRESET_CATS.map(c => h('span', {
+      class: 'chip' + (S.libCat === c ? ' on' : ''), onclick: () => { S.libCat = c; renderPages(); },
+    }, c))),
+    groups.length ? groups.map(g => [
+      h('div', { class: 'lib-group' }, g.cat),
+      h('div', { class: 'lib-grid' }, g.items.map(presetTile)),
+    ]) : h('p', { class: 'help' }, 'No keys match.'));
+}
+
+function presetTile(p) {
+  const t = theme();
+  const el = h('div', {
+    class: 'lib-key' + ((t.style || 'raised') === 'raised' ? ' raised' : ''), draggable: 'true',
+    title: describe(p.action) + (p.tile ? ' · live ' + p.tile : '') + (p.hint ? ' — ' + p.hint : ''),
+    style: { background: p.color || t.button || '#2b2d42', color: p.text || t.text || '#fff' },
+    onclick: () => addPreset(p, null),
+  },
+  p.tile ? h('span', { class: 'lib-badge' }, 'Live') : (p.confirm ? h('span', { class: 'lib-badge' }, '2-tap') : null),
+  h('span', { class: 'ic' }, p.icon), h('span', { class: 'lb' }, p.label));
+  el.addEventListener('dragstart', e => { S.dragPreset = p.id; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', 'preset:' + p.id); });
+  el.addEventListener('dragend', () => { S.dragPreset = null; });
+  return el;
+}
+
+function buttonFromPreset(p) {
+  const b = { label: p.label, icon: p.icon };
+  if (p.color) b.color = p.color;
+  if (p.text) b.text_color = p.text;
+  if (p.tile) b.tile = p.tile;
+  if (p.confirm) b.confirm = true;
+  if (p.action) b.action = clone(p.action);
+  if (b.action && b.action.type === 'page' && !b.action.page) {
+    b.action.page = (pages().find((x, i) => i !== S.pageIdx) || pages()[0]).id;
+  }
+  return b;
+}
+
+function addPreset(p, slot) {
+  const { cols, rows } = gridOf(page());
+  if (slot === null) {
+    if (S.sel !== null && isEmptyBtn(btnAt(S.sel))) slot = S.sel;
+    else for (let i = 0; i < cols * rows; i++) if (isEmptyBtn(btnAt(i))) { slot = i; break; }
+  }
+  if (slot === null) { toast('This page is full – drag the key onto a button to replace it, or add a page', 'bad'); return; }
+  change(() => { ensureSlot(slot)[slot] = buttonFromPreset(p); S.sel = slot; });
+  if (p.needs) toast(p.needs + ' on the right →');
+  else if (p.hint) toast(p.hint);
 }
 
 function setOpt(o, k, v) { const n = parseInt(v, 10); if (n > 0) o[k] = n; else delete o[k]; }
@@ -471,7 +541,7 @@ function renderStage() {
 
   const extra = (p.buttons || []).slice(cols * rows).filter(b => !isEmptyBtn(b)).length;
   const sel = S.sel !== null && !isEmptyBtn(btnAt(S.sel));
-  fill($('#stage'), 
+  fill($('#stage'),
     h('div', { class: 'stage-toolbar' },
       h('span', { class: 'hint' }, 'Click a square to add or edit a button · drag to rearrange · drop onto a page to move it there'),
       h('button', { class: 'small', disabled: !sel, onclick: copyButton, title: 'Ctrl+C' }, 'Copy'),
@@ -479,7 +549,7 @@ function renderStage() {
       h('button', { class: 'small', disabled: !sel, onclick: duplicateButton, title: 'Ctrl+D' }, 'Duplicate'),
       h('button', { class: 'small danger', disabled: !sel, onclick: deleteButton, title: 'Delete' }, 'Delete')),
     h('div', { class: 'device' },
-      h('div', { class: 'screen', style: { background: t.background || '#101014' } },
+      h('div', { class: 'screen', style: { background: t.background || '#101014', '--tab': t.text || '#fff' } },
         h('div', { class: 'screen-top' },
           pages().map((pg, i) => h('span', {
             class: 'screen-tab' + (i === S.pageIdx ? ' sel' : ''),
@@ -498,19 +568,22 @@ function renderCell(b, i, t) {
     return c;
   }
   const color = b.color || t.button || '#2b2d42';
-  const txt = b.text_color || '#ffffff';
+  const txt = b.text_color || t.text || '#ffffff';
   const kind = kindOf(b.action);
   const remote = b.action && b.action.type === 'pc' && b.action.pc;
-  const badge = remote ? '🖥️ ' + pcName(b.action.pc).slice(0, 10) : ({ ha: '🏠', obs: '🎬', page: '📄', multi: '⚡', none: '' }[kind] ?? '💻');
+  const badge = (b.confirm ? '✋ ' : '') + (b.tile && kind === 'none' ? 'live' : remote ? '🖥️ ' + pcName(b.action.pc).slice(0, 10) : ({ ha: '🏠', obs: '🎬', page: '📄', multi: '⚡', none: '' }[kind] ?? '💻'));
   const c = h('div', {
-    class: 'cell filled' + (S.sel === i ? ' selected' : ''), draggable: 'true',
+    class: 'cell filled' + (S.sel === i ? ' selected' : '') + ((t.style || 'raised') === 'raised' ? ' raised' : ''), draggable: 'true',
     style: { background: color, color: txt, outline: b.state_entity ? `2px solid ${b.on_color || t.on || '#f9c74f'}55` : '' },
     onclick: () => { S.sel = i; renderStage(); renderInspector(); },
     title: describe(b.action),
   },
   h('span', { class: 'badge' }, badge),
-  b.image ? h('img', { src: iconSrc(b.image), alt: '' }) : (b.icon ? h('span', { class: 'ic' }, b.icon) : null),
+  b.tile ? [h('span', { class: 'tile-ic' }, b.icon || ''), h('span', { class: 'tile-val' }, TILE_SAMPLE[b.tile] || '—')]
+    : (b.image ? h('img', { src: iconSrc(b.image), alt: '' }) : (b.icon ? h('span', { class: 'ic' }, b.icon) : null)),
   b.label ? h('span', { class: 'lb' }, b.label) : null,
+  b.tile && PC_TILES.includes(b.tile) && b.tile !== 'uptime' && b.tile !== 'gpu_temp'
+    ? h('span', { class: 'tile-bar' }, h('span', { style: { width: (parseInt(TILE_SAMPLE[b.tile], 10) || 50) + '%', background: b.on_color || t.on || '#f9c74f' } })) : null,
   b.show_state ? h('span', { class: 'stl' }, 'state') : null);
   c.addEventListener('dragstart', e => { S.drag = i; c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
   c.addEventListener('dragend', () => { S.drag = null; c.classList.remove('dragging'); });
@@ -519,9 +592,18 @@ function renderCell(b, i, t) {
 }
 
 function dropTarget(el, i) {
-  el.addEventListener('dragover', e => { if (S.drag !== null) { e.preventDefault(); el.classList.add('dragover'); } });
+  el.addEventListener('dragover', e => { if (S.drag !== null || S.dragPreset) { e.preventDefault(); el.classList.add('dragover'); } });
   el.addEventListener('dragleave', () => el.classList.remove('dragover'));
-  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('dragover'); if (S.drag !== null && S.drag !== i) moveButton(S.drag, i); });
+  el.addEventListener('drop', e => {
+    e.preventDefault(); el.classList.remove('dragover');
+    if (S.dragPreset) {
+      const p = PRESETS.find(x => x.id === S.dragPreset);
+      S.dragPreset = null;
+      if (p) addPreset(p, i);
+      return;
+    }
+    if (S.drag !== null && S.drag !== i) moveButton(S.drag, i);
+  });
 }
 
 function moveButton(from, to) {
@@ -579,7 +661,9 @@ function duplicateButton() {
 }
 
 // ------------------------------------------------------------------ action helpers
-const PC_KINDS = ['hotkey', 'text', 'launch', 'url', 'shell'];
+const PC_KINDS = ['hotkey', 'text', 'launch', 'url', 'shell', 'power'];
+const POWER_OPS = [['shutdown', 'Shut down'], ['restart', 'Restart'], ['sleep', 'Sleep'], ['hibernate', 'Hibernate'],
+  ['lock', 'Lock'], ['signout', 'Sign out'], ['monitor_off', 'Turn screens off']];
 const linkedPCs = () => S.cfg.pcs || [];
 const thisPCName = () => S.server.hostname || 'This PC';
 function pcName(id) {
@@ -613,6 +697,7 @@ function newAction(kind) {
     launch: { type: 'pc', action: 'launch', path: '' },
     url: { type: 'pc', action: 'url', url: 'https://' },
     shell: { type: 'pc', action: 'shell', command: '' },
+    power: { type: 'pc', action: 'power', op: 'shutdown' },
     ha: { type: 'ha', service: '', data: {} },
     obs: { type: 'obs', request: 'SetCurrentProgramScene', data: { sceneName: '' } },
     page: { type: 'page', page: firstOther },
@@ -633,6 +718,7 @@ function describeBase(a, k) {
     case 'launch': return 'Open ' + (a.path || '…');
     case 'url': return 'Open ' + (a.url || '…');
     case 'shell': return 'Run ' + (a.command || '…');
+    case 'power': return ((POWER_OPS.find(o => o[0] === a.op) || [0, a.op])[1]) + ' PC';
     case 'ha': return 'Home Assistant: ' + (a.service || '…') + (a.data && a.data.entity_id ? ' ' + a.data.entity_id : '');
     case 'obs': return 'OBS: ' + (a.request || '…');
     case 'page': return a.page === 'back' ? 'Go back' : 'Go to page ' + a.page;
@@ -668,7 +754,7 @@ function renderInspector() {
   const iconPrev = h('div', { class: 'icon-preview' },
     b.image ? h('img', { src: iconSrc(b.image) }) : (b.icon || ''));
 
-  fill(ins, 
+  fill(ins,
     h('h3', null, 'Appearance'),
     h('div', { class: 'field' }, h('label', null, 'Label'),
       h('input', { type: 'text', 'data-focus': 'label', value: b.label || '', placeholder: 'Shown under the icon',
@@ -692,8 +778,14 @@ function renderInspector() {
           h('span', { class: 'chip', onclick: () => change(() => { b.text_color = '#111111'; }) }, 'Dark')))),
 
     h('div', { class: 'section' }),
+    h('h3', null, 'Live data'),
+    tileEditor(b),
+    h('div', { class: 'section' }),
     h('h3', null, 'When pressed'),
     actionEditor(b, 'action', 0),
+    b.action ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!b.confirm,
+      onchange: e => change(() => { if (e.target.checked) b.confirm = true; else delete b.confirm; }) }),
+    'Require a second tap to confirm (good for power keys)') : null,
 
     b.action && b.action.type === 'ha' ? stateLightEditor(b) : null,
 
@@ -702,6 +794,21 @@ function renderInspector() {
       h('button', { class: 'small', onclick: duplicateButton }, 'Duplicate'),
       h('button', { class: 'small danger', onclick: deleteButton }, 'Delete button')),
   );
+}
+
+function tileEditor(b) {
+  const out = [F('Show on the key', h('select', { onchange: e => change(() => { if (e.target.value) b.tile = e.target.value; else { delete b.tile; delete b.tile_pc; } }) },
+    TILE_KINDS.map(([v, l]) => h('option', { value: v, selected: (b.tile || '') === v ? true : undefined }, l))))];
+  if (b.tile && PC_TILES.includes(b.tile) && linkedPCs().length) {
+    out.push(F('Stats from', h('select', { onchange: e => change(() => { if (e.target.value) b.tile_pc = e.target.value; else delete b.tile_pc; }) },
+      h('option', { value: '' }, '💻 ' + thisPCName() + ' (this PC)'),
+      linkedPCs().map(p => h('option', { value: p.id, selected: b.tile_pc === p.id ? true : undefined }, '🖥️ ' + (p.name || p.id))))));
+  }
+  if (b.tile === 'weather' && !(S.cfg.weather && S.cfg.weather.lat !== undefined)) {
+    out.push(h('div', { class: 'warn-box' }, 'Set your location in Settings → Weather.'));
+  }
+  if (b.tile) out.push(h('p', { class: 'help' }, 'The value updates live on the tablet. The key can still have an action too.'));
+  return out;
 }
 
 function normHex(c) {
@@ -794,6 +901,14 @@ function actionFieldsBase(a, kind, depth) {
           oninput: e => typed(() => { if (e.target.value) a.cwd = e.target.value; else delete a.cwd; }) })),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!a.show_window,
           onchange: e => change(() => { if (e.target.checked) a.show_window = true; else delete a.show_window; }) }), 'Show the console window'),
+      ];
+
+    case 'power':
+      return [
+        F('What to do', h('select', { onchange: e => change(() => { a.op = e.target.value; }) },
+          POWER_OPS.map(([v, l]) => h('option', { value: v, selected: a.op === v ? true : undefined }, l)))),
+        ['shutdown', 'sleep', 'hibernate'].includes(a.op) ? h('p', { class: 'help' },
+          'With “Sleep with PC” on (Settings → Tablet display), tablets go dark when the PC turns off and wake when it’s back.') : null,
       ];
 
     case 'ha': return haFields(a);
@@ -1200,6 +1315,9 @@ function renderSettings() {
         } }, 'Test connection')),
       obsRes),
 
+    themeCard(),
+    displayCard(),
+    weatherCard(),
     otherPCsCard(),
 
     h('div', { class: 'card' },
@@ -1222,6 +1340,75 @@ function renderSettings() {
         'You can also edit this file by hand — changes are picked up automatically. Build ' + (S.server.build || '') + '.'),
     ),
   ));
+}
+
+// ------------------------------------------------------------------ themes, display, weather
+function themeCard() {
+  const t = theme();
+  const current = THEMES.find(x => x.background === t.background && x.button === t.button && x.on === t.on);
+  return h('div', { class: 'card' },
+    h('h2', null, '🎨 Theme'),
+    h('p', { class: 'sub' }, 'Colours for every tablet. Buttons with their own colour keep it.'),
+    h('div', { class: 'theme-grid' }, THEMES.map(th => h('div', {
+      class: 'theme-swatch' + (current && current.id === th.id ? ' on' : ''), title: th.name,
+      onclick: () => { change(() => { Object.assign(theme(), { background: th.background, button: th.button, on: th.on, text: th.text, style: th.style }); }); },
+    },
+    h('div', { class: 'theme-prev', style: { background: th.background } },
+      [0, 1, 2, 3].map(i => h('span', { style: { background: i === 1 ? th.on : th.button, boxShadow: th.style === 'raised' ? 'inset 0 -3px 0 rgba(0,0,0,.35)' : 'none' } }))),
+    h('div', { class: 'theme-name' }, th.name)))),
+    h('div', { class: 'row', style: { margin: '14px 0 2px' } },
+      h('div', { class: 'grow' }, F('Key style', h('select', { onchange: e => change(() => { t.style = e.target.value; }) },
+        h('option', { value: 'raised', selected: (t.style || 'raised') === 'raised' ? true : undefined }, 'Raised (3D)'),
+        h('option', { value: 'flat', selected: t.style === 'flat' ? true : undefined }, 'Flat')))),
+      F('Text', h('input', { type: 'color', value: normHex(t.text || '#ffffff'), oninput: e => typed(() => { t.text = e.target.value; }, 'none') }))));
+}
+
+function displayCard() {
+  const d = S.cfg.display || (S.cfg.display = {});
+  return h('div', { class: 'card' },
+    h('h2', null, '🌙 Tablet display'),
+    h('p', { class: 'sub' }, 'Tablets can follow this PC: dark when it shuts down or sleeps, awake again when WallKeys starts back up.'),
+    h('div', { class: 'toggle-row' },
+      h('div', null, h('div', null, 'Sleep with PC'), h('div', { class: 'help', style: { margin: 0 } }, 'Turns the tablet screen off while this PC is unreachable.')),
+      h('input', { type: 'checkbox', checked: !!d.sleep_with_pc, onchange: e => change(() => { d.sleep_with_pc = e.target.checked; }) })),
+    d.sleep_with_pc ? [
+      F('Go dark after the PC has been unreachable for (seconds)', h('input', { type: 'number', min: 10, max: 600, value: d.sleep_after_seconds || 30,
+        oninput: e => typed(() => { d.sleep_after_seconds = Math.max(10, +e.target.value || 30); }, 'none') })),
+      h('div', { class: 'toggle-row' },
+        h('div', null, h('div', null, 'Wake-on-LAN button'), h('div', { class: 'help', style: { margin: 0 } }, 'Shows “Turn on PC” on the dark screen. Needs Wake-on-LAN enabled in the PC’s BIOS and network adapter.')),
+        h('input', { type: 'checkbox', checked: d.wol !== false, onchange: e => change(() => { d.wol = e.target.checked; }) })),
+      h('p', { class: 'help' }, 'Turn on Start with Windows so the tablet wakes as soon as you sign in.'),
+    ] : null);
+}
+
+function weatherCard() {
+  const w = S.cfg.weather || {};
+  const res = h('div', { class: 'result' });
+  const results = h('div');
+  const q = h('input', { type: 'text', placeholder: 'City, e.g. Chicago', value: w.name || '' });
+  const search = async () => {
+    res.className = 'result'; res.textContent = 'Searching…'; fill(results);
+    try {
+      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&format=json&name=' + encodeURIComponent(q.value.trim()));
+      const data = await r.json();
+      const list = data.results || [];
+      res.textContent = list.length ? 'Pick your location:' : 'No matches.';
+      fill(results, list.map(p => h('div', { class: 'pc-row', style: { cursor: 'pointer' }, onclick: () => {
+        change(() => { S.cfg.weather = { name: p.name, lat: p.latitude, lon: p.longitude, units: (S.cfg.weather && S.cfg.weather.units) || 'fahrenheit' }; });
+        toast('Weather location: ' + p.name, 'ok');
+      } }, '📍 ', h('div', { class: 'grow' }, p.name, h('div', { class: 'help', style: { margin: 0 } }, [p.admin1, p.country].filter(Boolean).join(', '))))));
+    } catch (e) { res.className = 'result bad'; res.textContent = 'Search failed: ' + e.message; }
+  };
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+  return h('div', { class: 'card' },
+    h('h2', null, '⛅ Weather'),
+    h('p', { class: 'sub' }, 'For Weather keys. Tablets fetch it from Open-Meteo (free, no account).'),
+    w.lat !== undefined ? h('p', { class: 'help' }, `Current: ${w.name || ''} (${(+w.lat).toFixed(2)}, ${(+w.lon).toFixed(2)})`) : null,
+    h('div', { class: 'row', style: { marginBottom: '10px' } }, h('div', { class: 'grow' }, q), h('button', { class: 'small', onclick: search }, 'Search')),
+    res, results,
+    F('Units', h('select', { onchange: e => change(() => { S.cfg.weather = Object.assign(S.cfg.weather || {}, { units: e.target.value }); }) },
+      h('option', { value: 'fahrenheit', selected: (w.units || 'fahrenheit') === 'fahrenheit' ? true : undefined }, '°F'),
+      h('option', { value: 'celsius', selected: w.units === 'celsius' ? true : undefined }, '°C'))));
 }
 
 // ------------------------------------------------------------------ other PCs
@@ -1364,7 +1551,7 @@ async function renderActivity() {
   if (S.tab !== 'activity') return;
   let rows = [];
   try { rows = await api('GET', '/api/activity'); } catch (_) { /* ignore */ }
-  fill($('#tab-activity'), 
+  fill($('#tab-activity'),
     h('h3', { style: { maxWidth: '1100px', margin: '0 auto 12px' } }, 'Recent button presses (live)'),
     rows.length ? h('table', { class: 'act' },
       h('thead', null, h('tr', null, h('th', null, 'Time'), h('th', null, 'From'), h('th', null, 'Action'), h('th', null, 'Result'))),
