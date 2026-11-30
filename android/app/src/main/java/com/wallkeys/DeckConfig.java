@@ -18,6 +18,17 @@ final class DeckConfig {
     int defaultColor = Color.parseColor("#2b2d42");
     int defaultOnColor = Color.parseColor("#f9c74f");
     int statePollSeconds = 3;
+    int textColor = Color.WHITE;
+    boolean raised = true;
+
+    // Tablet display: follow the main PC's power state
+    boolean sleepWithPc;
+    int sleepAfterSeconds = 30;
+    boolean wol = true;
+
+    // Weather tiles
+    double weatherLat = Double.NaN, weatherLon = Double.NaN;
+    String weatherUnits = "fahrenheit";
 
     String haUrl, haToken;
     String obsHost, obsPassword;
@@ -46,6 +57,8 @@ final class DeckConfig {
         Integer textColor;
         String stateEntity;
         boolean showState;
+        String tile, tilePc;   // live tile: cpu, ram, gpu, gpu_temp, disk, uptime, clock, date, weather
+        boolean confirm;       // require a second tap
         List<String> onStates = Arrays.asList("on", "playing", "open");
         JSONObject action;
     }
@@ -74,6 +87,20 @@ final class DeckConfig {
             c.background = color(theme.optString("background", null), c.background);
             c.defaultColor = color(theme.optString("button", null), c.defaultColor);
             c.defaultOnColor = color(theme.optString("on", null), c.defaultOnColor);
+            c.textColor = color(theme.optString("text", null), c.textColor);
+            c.raised = !"flat".equals(theme.optString("style", "raised"));
+        }
+        JSONObject display = root.optJSONObject("display");
+        if (display != null) {
+            c.sleepWithPc = display.optBoolean("sleep_with_pc", false);
+            c.sleepAfterSeconds = Math.max(10, display.optInt("sleep_after_seconds", 30));
+            c.wol = display.optBoolean("wol", true);
+        }
+        JSONObject weather = root.optJSONObject("weather");
+        if (weather != null && weather.has("lat") && weather.has("lon")) {
+            c.weatherLat = weather.optDouble("lat");
+            c.weatherLon = weather.optDouble("lon");
+            c.weatherUnits = weather.optString("units", "fahrenheit");
         }
         c.statePollSeconds = Math.max(1, root.optInt("state_poll_seconds", c.statePollSeconds));
 
@@ -145,6 +172,9 @@ final class DeckConfig {
             btn.onStates = list;
         }
         btn.action = b.optJSONObject("action");
+        btn.tile = b.optString("tile", "").isEmpty() ? null : b.optString("tile");
+        btn.tilePc = b.optString("tile_pc", "");
+        btn.confirm = b.optBoolean("confirm", false);
         return btn;
     }
 

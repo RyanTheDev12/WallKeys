@@ -28,6 +28,15 @@ final class AgentClient {
         return new JSONObject(json).getString("version");
     }
 
+    JSONObject fetchStats() throws Exception {
+        return new JSONObject(Http.requestString("GET", base + "/stats", auth, null, 3000));
+    }
+
+    /** Unauthenticated reachability check; returns the agent's /ping JSON. */
+    JSONObject ping() throws Exception {
+        return new JSONObject(Http.requestString("GET", base + "/ping", null, null, 2500));
+    }
+
     void runAction(JSONObject action) throws IOException {
         Http.requestString("POST", base + "/action", auth, action.toString(), 5000);
     }

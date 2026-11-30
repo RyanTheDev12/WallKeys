@@ -7,6 +7,15 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.widget.ProgressBar;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -67,9 +76,22 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
         DeckConfig.Button b;
         FrameLayout view;
         GradientDrawable bg;
-        TextView label, stateText;
+        TextView label, stateText, value, small;
+        ProgressBar bar;
         boolean on, polling;
+        long armedUntil;
     }
+
+    private final List<Key> tileKeys = new ArrayList<>();
+    private JSONObject weather;
+    private long weatherAt;
+
+    // Sleep-with-PC
+    private boolean asleep;
+    private int pingFailures;
+    private boolean expectOff;
+    private FrameLayout sleepOverlay;
+    private static final int SLEEP_TIMEOUT_MS = 15000;
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -78,8 +100,14 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        }
+        restoreScreenTimeout(); // in case the app was killed while "asleep"
         buildShell();
         if (!hasSettings()) showSettings();
+        ui.postDelayed(monitorTask, 5000);
     }
 
     @Override
@@ -92,6 +120,8 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
         ui.postDelayed(pollTask, 500);
         ui.removeCallbacks(versionTask);
         ui.postDelayed(versionTask, 4000);
+        ui.removeCallbacks(tileTask);
+        ui.postDelayed(tileTask, 300);
     }
 
     @Override
@@ -101,6 +131,7 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
         ui.removeCallbacks(pollTask);
         ui.removeCallbacks(retryTask);
         ui.removeCallbacks(versionTask);
+        ui.removeCallbacks(tileTask);
     }
 
     @Override
@@ -109,6 +140,8 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
         if (runner != null) runner.shutdown();
         if (obs != null) obs.close();
         if (setup != null) setup.stop();
+        ui.removeCallbacks(monitorTask);
+        restoreScreenTimeout();
         io.shutdownNow();
     }
 
@@ -379,11 +412,12 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
             t.setGravity(Gravity.CENTER);
             t.setPadding(dp(16), dp(6), dp(16), dp(6));
             boolean sel = p.id.equals(currentPage);
-            t.setTextColor(sel ? Color.WHITE : Color.GRAY);
+            int tc = config.textColor;
+            t.setTextColor(sel ? tc : Color.argb(140, Color.red(tc), Color.green(tc), Color.blue(tc)));
             t.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(18));
-            bg.setColor(sel ? Color.argb(60, 255, 255, 255) : Color.TRANSPARENT);
+            bg.setColor(sel ? Color.argb(40, Color.red(tc), Color.green(tc), Color.blue(tc)) : Color.TRANSPARENT);
             t.setBackground(bg);
             t.setOnClickListener(v -> {
                 if (!p.id.equals(currentPage)) {
@@ -405,6 +439,7 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
     private void renderPage() {
         grid.removeAllViews();
         visibleKeys.clear();
+        tileKeys.clear();
         DeckConfig.Page page = config.findPage(currentPage);
         if (page == null) return;
         int cols = page.columns > 0 ? page.columns : config.columns;
@@ -435,15 +470,42 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
         k.bg = new GradientDrawable();
         k.bg.setCornerRadius(dp(18));
         k.bg.setColor(b.color);
-        k.view.setBackground(k.bg);
+        if (config.raised) {
+            // 3D key: darker "edge" layer below the face
+            GradientDrawable edge = new GradientDrawable();
+            edge.setCornerRadius(dp(18));
+            edge.setColor(blend(b.color, Color.BLACK, 0.38f));
+            LayerDrawable ld = new LayerDrawable(new android.graphics.drawable.Drawable[]{edge, k.bg});
+            ld.setLayerInset(1, 0, 0, 0, dp(6));
+            k.view.setBackground(ld);
+        } else {
+            k.view.setBackground(k.bg);
+        }
 
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setGravity(Gravity.CENTER);
         inner.setPadding(dp(6), dp(6), dp(6), dp(6));
-        int textColor = b.textColor != null ? b.textColor : Color.WHITE;
+        int textColor = b.textColor != null ? b.textColor : config.textColor;
+        if (config.raised) inner.setPadding(dp(6), dp(4), dp(6), dp(10));
 
-        if (b.image != null && !b.image.isEmpty()) {
+        if (b.tile != null) {
+            TextView ic = new TextView(this);
+            ic.setText(b.icon);
+            ic.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            ic.setTextColor(textColor);
+            ic.setGravity(Gravity.CENTER);
+            inner.addView(ic);
+            if ("weather".equals(b.tile)) k.stateText = ic; // reused for the weather icon
+            k.value = new TextView(this);
+            k.value.setText("—");
+            k.value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
+            k.value.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            k.value.setTextColor(textColor);
+            k.value.setGravity(Gravity.CENTER);
+            k.value.setMaxLines(1);
+            inner.addView(k.value);
+        } else if (b.image != null && !b.image.isEmpty()) {
             ImageView img = new ImageView(this);
             img.setScaleType(ImageView.ScaleType.FIT_CENTER);
             inner.addView(img, new LinearLayout.LayoutParams(dp(64), dp(64)));
@@ -467,7 +529,24 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
             k.label.setPadding(0, dp(4), 0, 0);
             inner.addView(k.label);
         }
-        if (b.showState) {
+        if (b.tile != null) {
+            k.small = new TextView(this);
+            k.small.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            k.small.setTextColor(Color.argb(170, Color.red(textColor), Color.green(textColor), Color.blue(textColor)));
+            k.small.setGravity(Gravity.CENTER);
+            k.small.setMaxLines(1);
+            inner.addView(k.small);
+            if (LiveTiles.isPcTile(b.tile) && !"uptime".equals(b.tile)) {
+                k.bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                k.bar.setMax(100);
+                k.bar.setProgressTintList(ColorStateList.valueOf(b.onColor));
+                k.bar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(60, Color.red(textColor), Color.green(textColor), Color.blue(textColor))));
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(90), dp(6));
+                bp.topMargin = dp(6);
+                inner.addView(k.bar, bp);
+            }
+            tileKeys.add(k);
+        } else if (b.showState) {
             k.stateText = new TextView(this);
             k.stateText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             k.stateText.setTextColor(Color.argb(180, Color.red(textColor), Color.green(textColor), Color.blue(textColor)));
@@ -492,6 +571,22 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
 
     private void press(Key k) {
         if (k.b.action == null || runner == null) return;
+        if (k.b.confirm && System.currentTimeMillis() > k.armedUntil) {
+            k.armedUntil = System.currentTimeMillis() + 3000;
+            k.bg.setStroke(dp(4), Color.parseColor("#ffd166"));
+            CharSequence original = k.label != null ? k.label.getText() : null;
+            if (k.label != null) k.label.setText("Tap again");
+            ui.postDelayed(() -> {
+                if (System.currentTimeMillis() >= k.armedUntil) {
+                    if (k.label != null) k.label.setText(original);
+                    applyOnLook(k);
+                }
+            }, 3050);
+            return;
+        }
+        k.armedUntil = 0;
+        if (k.label != null) k.label.setText(k.b.label);
+        noteIfPowerOff(k.b.action);
         k.view.setAlpha(0.7f);
         runner.run(k.b.action, (ok, msg) -> {
             k.view.setAlpha(1f);
@@ -571,6 +666,267 @@ public class MainActivity extends Activity implements ActionRunner.Navigator {
                 applyOnLook(k);
             });
         });
+    }
+
+    // ---------------------------------------------------------------- live tiles
+
+    private final Runnable tileTask = new Runnable() {
+        @Override
+        public void run() {
+            updateTiles();
+            if (resumed) ui.postDelayed(this, 2000);
+        }
+    };
+
+    private void updateTiles() {
+        if (tileKeys.isEmpty() || config == null) return;
+        java.util.Map<String, List<Key>> byPc = new HashMap<>();
+        boolean needWeather = false;
+        java.util.Date now = new java.util.Date();
+        for (Key k : tileKeys) {
+            String t = k.b.tile;
+            if ("clock".equals(t)) {
+                k.value.setText(android.text.format.DateFormat.getTimeFormat(this).format(now));
+                k.small.setText(new java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(now));
+            } else if ("date".equals(t)) {
+                k.value.setText(new java.text.SimpleDateFormat("d", java.util.Locale.getDefault()).format(now));
+                k.small.setText(new java.text.SimpleDateFormat("EEE, MMM", java.util.Locale.getDefault()).format(now));
+            } else if ("weather".equals(t)) {
+                needWeather = true;
+                showValue(k, LiveTiles.fromWeather(weather));
+                if (weather != null && k.stateText != null) k.stateText.setText(LiveTiles.weatherIcon(weather));
+                if (Double.isNaN(config.weatherLat)) k.small.setText("Set location in editor");
+            } else if (LiveTiles.isPcTile(t)) {
+                String pc = k.b.tilePc == null ? "" : k.b.tilePc;
+                List<Key> l = byPc.get(pc);
+                if (l == null) byPc.put(pc, l = new ArrayList<>());
+                l.add(k);
+            }
+        }
+        for (java.util.Map.Entry<String, List<Key>> e : byPc.entrySet()) {
+            AgentClient c = clientFor(e.getKey());
+            if (c == null) continue;
+            List<Key> keys = e.getValue();
+            io.execute(() -> {
+                JSONObject s;
+                try { s = c.fetchStats(); } catch (Exception ex) { s = null; }
+                JSONObject st = s;
+                ui.post(() -> {
+                    for (Key k : keys) {
+                        if (st == null) { k.value.setText("—"); k.small.setText("offline"); continue; }
+                        showValue(k, LiveTiles.fromStats(k.b.tile, st));
+                    }
+                });
+            });
+        }
+        if (needWeather && !Double.isNaN(config.weatherLat)
+                && System.currentTimeMillis() - weatherAt > (weather == null ? 60000 : 600000)) {
+            weatherAt = System.currentTimeMillis();
+            double lat = config.weatherLat, lon = config.weatherLon;
+            String units = config.weatherUnits;
+            io.execute(() -> {
+                try {
+                    JSONObject w = LiveTiles.fetchWeather(lat, lon, units);
+                    ui.post(() -> { weather = w; updateTiles(); });
+                } catch (Exception ignored) {
+                }
+            });
+        }
+    }
+
+    private void showValue(Key k, LiveTiles.Value v) {
+        k.value.setText(v.big);
+        if (!v.small.isEmpty() || !"weather".equals(k.b.tile)) k.small.setText(v.small);
+        if (k.bar != null) {
+            k.bar.setVisibility(v.percent >= 0 ? View.VISIBLE : View.INVISIBLE);
+            if (v.percent >= 0) k.bar.setProgress(Math.min(100, v.percent));
+        }
+    }
+
+    private AgentClient clientFor(String pcId) {
+        if (pcId == null || pcId.isEmpty()) return agent;
+        DeckConfig.Pc pc = config.pcs.get(pcId);
+        return pc == null ? null : new AgentClient(pc.host, pc.port, pc.token);
+    }
+
+    // ---------------------------------------------------------------- sleep with PC
+
+    /** Power actions aimed at the main PC make the tablet go dark as soon as the PC stops answering. */
+    private void noteIfPowerOff(JSONObject a) {
+        if (a == null) return;
+        if ("multi".equals(a.optString("type"))) {
+            JSONArray steps = a.optJSONArray("steps");
+            for (int i = 0; steps != null && i < steps.length(); i++) noteIfPowerOff(steps.optJSONObject(i));
+            return;
+        }
+        String op = a.optString("op");
+        if ("pc".equals(a.optString("type")) && "power".equals(a.optString("action")) && a.optString("pc", "").isEmpty()
+                && ("shutdown".equals(op) || "sleep".equals(op) || "hibernate".equals(op) || "restart".equals(op))) {
+            expectOff = true;
+            pingFailures = 0;
+            ui.removeCallbacks(monitorTask);
+            ui.postDelayed(monitorTask, 3000);
+        }
+    }
+
+    private final Runnable monitorTask = new Runnable() {
+        @Override
+        public void run() {
+            DeckConfig c = config;
+            AgentClient a = agent;
+            if (c == null || a == null || !c.sleepWithPc) {
+                if (asleep) wake();
+                ui.postDelayed(this, 5000);
+                return;
+            }
+            io.execute(() -> {
+                boolean ok;
+                JSONObject p = null;
+                try { p = a.ping(); ok = true; } catch (Exception e) { ok = false; }
+                boolean reachable = ok;
+                JSONObject ping = p;
+                ui.post(() -> onPresence(reachable, ping));
+            });
+            ui.postDelayed(this, expectOff || asleep ? 3000 : 5000);
+        }
+    };
+
+    private void onPresence(boolean reachable, JSONObject ping) {
+        if (reachable) {
+            pingFailures = 0;
+            JSONArray macs = ping == null ? null : ping.optJSONArray("macs");
+            if (macs != null && macs.length() > 0) prefs.edit().putString("pc_mac", macs.optString(0)).apply();
+            if (asleep) {
+                expectOff = false;
+                wake();
+            } else if (expectOff && pingFailures == 0) {
+                // PC still up a while after a power button (e.g. restart, cancelled shutdown): keep waiting a bit
+            }
+            return;
+        }
+        pingFailures++;
+        int needed = expectOff ? 1 : Math.max(1, config.sleepAfterSeconds / 5);
+        if (!asleep && pingFailures >= needed) sleep();
+    }
+
+    private void sleep() {
+        asleep = true;
+        if (setup != null) return;
+        if (sleepOverlay == null || sleepOverlay.getParent() == null) sleepOverlay = buildSleepOverlay();
+        if (sleepOverlay.getParent() == null) frame.addView(sleepOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setBrightness(0.01f);
+        // Let the system turn the display off quickly (needs WRITE_SETTINGS, granted by install-apk.bat).
+        try {
+            if (Settings.System.canWrite(this)) {
+                if (!prefs.contains("saved_timeout")) {
+                    prefs.edit().putInt("saved_timeout",
+                            Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 120000)).apply();
+                }
+                Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, SLEEP_TIMEOUT_MS);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void wake() {
+        asleep = false;
+        restoreScreenTimeout();
+        setBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (sleepOverlay != null && sleepOverlay.getParent() != null) frame.removeView(sleepOverlay);
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                    | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE, "wallkeys:wake");
+            wl.acquire(5000);
+        } catch (Exception ignored) {
+        }
+        try {
+            startActivity(new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        } catch (Exception ignored) {
+        }
+        hideSystemUi();
+        if (hasSettings()) reloadConfig();
+    }
+
+    private void restoreScreenTimeout() {
+        if (!prefs.contains("saved_timeout")) return;
+        try {
+            if (Settings.System.canWrite(this)) {
+                Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, prefs.getInt("saved_timeout", 120000));
+            }
+        } catch (Exception ignored) {
+        }
+        prefs.edit().remove("saved_timeout").apply();
+    }
+
+    private void setBrightness(float b) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = b;
+        getWindow().setAttributes(lp);
+    }
+
+    private FrameLayout buildSleepOverlay() {
+        FrameLayout o = new FrameLayout(this);
+        o.setBackgroundColor(Color.BLACK);
+        o.setClickable(true);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER);
+        TextView moon = new TextView(this);
+        moon.setText("🌙");
+        moon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 48);
+        moon.setGravity(Gravity.CENTER);
+        col.addView(moon);
+        TextView t = new TextView(this);
+        t.setText("Your PC is off");
+        t.setTextColor(Color.parseColor("#cfd3dc"));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        t.setGravity(Gravity.CENTER);
+        col.addView(t);
+        TextView sub = new TextView(this);
+        sub.setText("This screen wakes up when WallKeys starts on the PC.");
+        sub.setTextColor(Color.parseColor("#6b7080"));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, dp(6), 0, dp(22));
+        col.addView(sub);
+        TextView wol = new TextView(this);
+        wol.setText("⏻  Turn on PC");
+        wol.setTextColor(Color.WHITE);
+        wol.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        wol.setGravity(Gravity.CENTER);
+        wol.setPadding(dp(26), dp(14), dp(26), dp(14));
+        GradientDrawable wb = new GradientDrawable();
+        wb.setCornerRadius(dp(14));
+        wb.setColor(Color.parseColor("#4361ee"));
+        wol.setBackground(wb);
+        wol.setOnClickListener(v -> {
+            String mac = prefs.getString("pc_mac", "");
+            String ip = prefs.getString("host", "");
+            io.execute(() -> {
+                try {
+                    WakeOnLan.send(mac, ip);
+                    ui.post(() -> toast("Wake-on-LAN sent – waiting for the PC…"));
+                } catch (Exception e) {
+                    ui.post(() -> toast("Couldn't send Wake-on-LAN: " + e.getMessage()));
+                }
+            });
+        });
+        col.addView(wol, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        o.addView(col, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // Touching the dark screen brightens it for 30 s so the button can be used.
+        o.setOnClickListener(v -> {
+            setBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+            ui.postDelayed(() -> { if (asleep) setBrightness(0.01f); }, 30000);
+        });
+        boolean showWol = config != null && config.wol && !prefs.getString("pc_mac", "").isEmpty();
+        wol.setVisibility(showWol ? View.VISIBLE : View.GONE);
+        return o;
     }
 
     // ---------------------------------------------------------------- utils
